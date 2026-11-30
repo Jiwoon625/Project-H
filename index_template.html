@@ -792,8 +792,11 @@ document.getElementById("view").onchange=e=>{state.view=e.target.value;render();
 (()=>{
   const gu = new Set(DATA.districts.filter(d=>d.s==="서울").map(d=>d.n));
   const gi = [...new Set(DATA.districts.filter(d=>d.s==="경기").map(d=>d.n))];
+  const giCity = [...new Set(gi.map(n=>n.split(" ")[0]))];
+  const giGu = gi.filter(n => n.includes(" ")).length;   // 시 아래 구 단위로 수집한 지역 수
   document.getElementById("scope").textContent =
-    `서울 ${gu.size}개 구` + (gi.length ? ` · 경기 ${gi.length}개 시(${gi.join("·")})` : "");
+    `서울 ${gu.size}개 구` + (gi.length ?
+      ` · 경기 ${giCity.length}개 시${giGu ? `·${giGu}개 구` : ""}` : "");
 })();
 document.getElementById("subline").textContent =
   `기준 ${DATA.generated} · 단지 ${fmt(DATA.complexes.length)}개 · ` +

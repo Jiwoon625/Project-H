@@ -25,6 +25,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("commute", type=Path)
     parser.add_argument("routes", type=Path)
+    parser.add_argument("--keep-months", action="store_true",
+                        help="기존 단지의 확인된 계약월(months)을 스냅샷이 바뀌어도 유지한다. "
+                             "가격 원자료가 그대로인 지역에만 쓴다.")
     args = parser.parse_args()
     data = json.loads((ROOT / "data.json").read_text())
     old = load_existing()
@@ -41,7 +44,8 @@ def main():
         else:
             times, new = commute["times"].get(code, []), new + 1
         schools = prev["schools"] if same_place and prev.get("schools") else routes.get(code, [])
-        months = prev.get("months", {}) if (same_place and old.get("snapshot") == data["generated"]) else {}
+        months = (prev.get("months", {}) if same_place and
+                  (args.keep_months or old.get("snapshot") == data["generated"]) else {})
         result["homes"][code] = {"lat": lat, "lng": lng, "times": times, "schools": schools, "months": months}
     (ROOT / "access.js").write_text("const ACCESS = " + json.dumps(result, ensure_ascii=False,
                                                                 separators=(",", ":")) + ";\n")
