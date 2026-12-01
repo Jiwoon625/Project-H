@@ -55,7 +55,7 @@ def assign(root, apartments):
         reader = shapefile.Reader(shp=io.BytesIO(part("shp")), dbf=io.BytesIO(part("dbf")),
                                   shx=io.BytesIO(part("shx")), encoding="cp949")
         for rec in reader.iterShapeRecords():
-            if rec.record.SD_CD not in {"11", "41"}:
+            if rec.record.SD_CD not in {"11", "28", "41"}:   # 28=인천광역시(2026-12 4단계 추가)
                 continue
             zones.append(shape(rec.shape.__geo_interface__))
             ids.append(rec.record.HAKGUDO_ID)
@@ -119,8 +119,8 @@ class WalkGraph(osmium.SimpleHandler):
         if not node.location.valid():
             return
         lon, lat = node.lon, node.lat
-        # 수도권 1~3단계(수원·용인 남부 포함)까지 덮도록 범위를 넓혔다.
-        if not (126.60 < lon < 127.40 and 37.05 < lat < 37.85):
+        # 수도권 1~4단계(수원·용인 남부, 인천 영종도 포함)까지 덮도록 범위를 넓혔다.
+        if not (126.30 < lon < 127.40 and 37.05 < lat < 37.85):
             return
         if not self.near(*xy(lon, lat)):
             return

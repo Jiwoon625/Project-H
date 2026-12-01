@@ -43,7 +43,8 @@ def load_feed(feed):
     for r in rows(feed, "stops"):
         lat, lon = float(r["stop_lat"]), float(r["stop_lon"])
         # 수도권 1~3단계(수원·용인 남부 포함)까지 덮도록 범위를 넓혔다.
-        if 37.10 < lat < 37.83 and 126.60 < lon < 127.40:
+        # 인천(영종도 포함)까지 덮도록 서쪽 경도를 126.30까지 넓혔다(2026-12 4단계).
+        if 37.05 < lat < 37.85 and 126.30 < lon < 127.40:
             stops[r["stop_id"].encode()] = xy(lat, lon)
     ids = {key: i for i, key in enumerate(stops)}
     routes = {r["route_id"] for r in rows(feed, "routes") if r["route_type"] in {"0", "1"}}
