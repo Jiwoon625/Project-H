@@ -119,8 +119,8 @@ class WalkGraph(osmium.SimpleHandler):
         if not node.location.valid():
             return
         lon, lat = node.lon, node.lat
-        # 수도권 1~4단계(수원·용인 남부, 인천 영종도 포함)까지 덮도록 범위를 넓혔다.
-        if not (126.30 < lon < 127.40 and 37.05 < lat < 37.85):
+        # 수도권 1~5단계(수원·용인 남부, 인천 영종도, 파주 북부·평택 남부 포함)까지 덮도록 범위를 넓혔다.
+        if not (126.30 < lon < 127.40 and 36.85 < lat < 37.95):
             return
         if not self.near(*xy(lon, lat)):
             return

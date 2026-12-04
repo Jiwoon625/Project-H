@@ -44,7 +44,8 @@ def load_feed(feed):
         lat, lon = float(r["stop_lat"]), float(r["stop_lon"])
         # 수도권 1~3단계(수원·용인 남부 포함)까지 덮도록 범위를 넓혔다.
         # 인천(영종도 포함)까지 덮도록 서쪽 경도를 126.30까지 넓혔다(2026-12 4단계).
-        if 37.05 < lat < 37.85 and 126.30 < lon < 127.40:
+        # 파주 북부(문산읍 37.87)·평택 남부(36.92)까지 덮도록 위도 범위를 36.85~37.95로 넓혔다(2026-12 7단계).
+        if 36.85 < lat < 37.95 and 126.30 < lon < 127.40:
             stops[r["stop_id"].encode()] = xy(lat, lon)
     ids = {key: i for i, key in enumerate(stops)}
     routes = {r["route_id"] for r in rows(feed, "routes") if r["route_type"] in {"0", "1"}}
