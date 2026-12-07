@@ -234,6 +234,9 @@
     <label class="chk" id="quickWrap">
       <input type="checkbox" id="quick"> 입지 상 &amp; 시세 하만
     </label>
+    <label class="chk" id="slopeWrap" title="반경 300m 지형 기복이 40m 이상인 단지를 숨깁니다">
+      <input type="checkbox" id="slope"> 급경사 지형 제외
+    </label>
     <div class="grp">
       <label>점 크기</label>
       <div class="seg" id="sizeSeg">
@@ -260,7 +263,7 @@
       <div class="card sidecard" id="detailCard">
         <div class="sidehead"><h2 style="font-size:14px;color:#3b4557">단지 분석</h2></div>
         <div class="empty" id="empty">
-          단지를 선택하면 비교가격, 출근시간, 배정 초등학교와 통학 경로를 볼 수 있습니다. 가격이나 입지점수가 없는 단지도 이름으로 검색할 수 있습니다.
+          단지를 선택하면 비교가격, 출근시간, 배정 초등학교와 통학 경로, 단지 지형(표고·경사)과 주변 보행 안전 시설을 볼 수 있습니다. 가격이나 입지점수가 없는 단지도 이름으로 검색할 수 있습니다.
         </div>
         <div id="detail" style="display:none"></div>
       </div>
@@ -271,6 +274,7 @@
 </div>
 
 <script src="access.js"></script>
+<script src="terrain.js"></script>
 <script src="model.js"></script>
 <script>
 const DATA = /*__DATA__*/;
@@ -280,9 +284,20 @@ const CUTS = {
   nation: {x:[30,60], y:[1500,3000], label:"전국 (X 30/60점 · Y 1,500/3,000만)"}
 };
 // 처음 화면은 서울만 그린다(전체 지역은 필터에서 고른다). 데이터가 늘어 초기 렌더 비용이 커졌기 때문.
-const state = {view:"r59", preset:"metro", period:10, sido:"서울", gu:"", q:"", quick:false, sizeMode:"fix",
+const state = {view:"r59", preset:"metro", period:10, sido:"서울", gu:"", q:"", quick:false, slope:false, sizeMode:"fix",
                age:"all", line:"", sel:null};
 const POOL = DATA.pool || [], SNM = i => POOL[i] || "";
+/* 지형·보행 안전 지표(terrain.js, 2026-12-07) — 입지점수와 별개인 참고 지표 */
+const TDATA = (typeof TERRAIN !== "undefined" && TERRAIN && TERRAIN.d) ? TERRAIN.d : {};
+const TF = (typeof TERRAIN !== "undefined" && TERRAIN && TERRAIN.f) ? TERRAIN.f : [];
+const RI = TF.indexOf("rl");
+function terrOf(c){
+  const a = TDATA[c.c];
+  if (!a) return null;
+  if (!c._tz){ const o = {}; TF.forEach((k,i)=> o[k] = a[i]); c._tz = o; }
+  return c._tz;
+}
+const reliefOf = c => { const a = TDATA[c.c]; return a && RI >= 0 ? a[RI] : null; };
 const SMA = (DATA.meta && DATA.meta.smax) || [24,3,3,12,8,10,10,6,5,4,8,7];
 const CUR_YEAR = DATA.curyear || 2026;
 const AGE_LABEL = {all:"전체 연식", "5":"5년 이내", "10":"10년 이내", "10p":"10년 이상"};
@@ -390,6 +405,7 @@ function filtered(){
     if (state.line && !(c.ln || []).includes(state.line)) return false;
     if (ql && !(c.n.toLowerCase().includes(ql) || c.d.toLowerCase().includes(ql))) return false;
     if (state.quick && quadOf(c,cuts)!=="입지상·시세하") return false;
+    if (state.slope && (reliefOf(c) || 0) >= 40) return false;
     return true;
   });
 }
@@ -649,7 +665,33 @@ function currentEvidence(c){
     <h3>오전 9시 도착 기준 출근시간</h3><dl class="kv">${hubs}</dl>
     <p class="sources">KTDB 배포 시간표로 계산한 추정치입니다(원본 파일 2025년 5월 작성). 도보·대기·환승을 포함하며 혼잡과 지연은 반영하지 않습니다.</p>
     <h3>초등학교 통학</h3>${schools||"<p>통학구역 연결 자료 없음</p>"}
-    <p class="sources">2026년 9월 통학구역과 단지 대표점의 교차 결과입니다. 시간은 보행망 거리와 시속 4.32km로 계산했습니다. 횡단·계단 정보는 지도에 등록된 범위입니다.</p>`;
+    <p class="sources">2026년 9월 통학구역과 단지 대표점의 교차 결과입니다. 시간은 보행망 거리와 시속 4.32km로 계산했습니다. 횡단·계단 정보는 지도에 등록된 범위입니다.</p>
+    ${terrainSection(c)}`;
+}
+
+function terrainSection(c){
+  const t = terrOf(c);
+  if (!t) return "";
+  const dnum = v => v==null? "–" : (v>0? "+" : v<0? "−" : "±")+fmt(Math.abs(v),1);
+  const relTxt = t.rl==null? "–" : fmt(t.rl,1)+"m · "+(t.rl>=40? "급경사 지형" : t.rl>=20? "구릉" : t.rl>=10? "완경사" : "평지에 가까움");
+  const school = t.ds==null? "통학 경로 자료 없음" :
+    `배정 초교까지 표고차 <b>${dnum(t.ds)}m</b>${Math.abs(t.ds)<2? " (거의 평지)" : (t.ds>0? " (오르막)" : " (내리막)")}`;
+  const gs = t.gs==null? "" : ` · 평균 경사 ${fmt(t.gs,1)}%`;
+  const ms = t.ms==null? "" : ` · 최대 ${fmt(t.ms,1)}%`;
+  const rs = t.rs==null? "" : ` · 누적 상승 ${fmt(t.rs,1)}m`;
+  const station = t.dt==null? "역 표고 자료 없음" : `최근접역까지 표고차 <b>${dnum(t.dt)}m</b>${t.gt==null? "" : ` · 평균 경사 ${fmt(t.gt,1)}%`}${t.mt==null? "" : ` · 최대 ${fmt(t.mt,1)}%`}`;
+  const zone = t.zn_s==null? "배정 초교 스쿨존 거리 미확인" : (t.zn_s===0? "배정 초교가 어린이보호구역 안에 있음" : t.zn_s<=100? "배정 초교가 어린이보호구역 경계 부근" : `배정 초교에서 어린이보호구역까지 ${fmt(t.zn_s)}m`);
+  const chips = [
+    `어린이보호구역 500m <b>${fmt(t.zn5)}</b>곳`+(t.zc5? ` (CCTV ${fmt(t.zc5)})`:""),
+    `과속방지턱 300m <b>${fmt(t.bp3)}</b>개`,
+    t.xn3==null? "횡단보도 자료 없음(시군구 미등록)" : `횡단보도 300m <b>${fmt(t.xn3)}</b>개`
+  ];
+  return `<h3>지형 · 통학 안전</h3>
+    <dl class="kv"><dt>단지 표고</dt><dd>${fmt(t.el)}m</dd>
+    <dt>반경 300m 기복</dt><dd>${relTxt}</dd></dl>
+    <p style="margin:6px 0 0;font-size:12.5px;line-height:1.75">${school}${gs}${ms}${rs}<br>${station}<br>${zone}</p>
+    <div class="chips">${chips.map(x=>`<span class="chip">${x}</span>`).join("")}</div>
+    <p class="sources">표고는 SRTM 30m 고도자료를 건물 영향(90m 최소값) 완화 처리해 계산한 근사치(±5~10m)입니다. 배정 초교 표고차는 실제 보행 통학거리, 최대 경사는 직선 90m 구간 기준입니다. 어린이보호구역·과속방지턱은 공공데이터포털 표준데이터(2026-12 기준), 횡단보도는 시군구 등록분만 반영되어 미등록 시군구는 표시하지 않습니다.</p>`;
 }
 
 function showDetail(code){
@@ -779,6 +821,11 @@ document.getElementById("quick").onchange = e=>{
   document.getElementById("quickWrap").classList.toggle("on", state.quick);
   render(); if(state.sel) plotlyTrajRefresh(state.sel);
 };
+document.getElementById("slope").onchange = e=>{
+  state.slope = e.target.checked;
+  document.getElementById("slopeWrap").classList.toggle("on", state.slope);
+  render(); if(state.sel) plotlyTrajRefresh(state.sel);
+};
 
 document.getElementById("matches").onclick=e=>{
   const row=e.target.closest("button[data-code]"); if(row) selectComplex(row.dataset.code);
@@ -806,7 +853,7 @@ document.getElementById("subline").textContent =
   `평당가 = 거래금액 ÷ (전용면적 × 1.33 ÷ 3.3058) · 세대수·준공은 K-apt, 실거래는 국토교통부 RTMS`;
 document.getElementById("foot").innerHTML =
   `절대가격은 전용 59~85.5㎡ 거래의 공급면적 환산 평당가입니다. 최근 거래가 없으면 마지막 관측 분기를 표시합니다. 상대가격은 최신 3개월의 면적형별 거래만 비교합니다. 현재 입지점수와 과거 종합점수의 산식이 달라 과거 궤적은 기존 종합점수 보기에서 확인할 수 있습니다.<br>
-  출처 · 국토교통부 실거래가, K-apt, 카카오 로컬, 한국교육시설안전원, KTDB, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://github.com/Jiwoon625/Project-H#평가기준">산식과 자료 기준일</a>`;
+  출처 · 국토교통부 실거래가, K-apt, 카카오 로컬, 한국교육시설안전원, KTDB, 공공데이터포털 표준데이터(어린이보호구역·과속방지턱·횡단보도), SRTM 30m 고도, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://github.com/Jiwoon625/Project-H#평가기준">산식과 자료 기준일</a>`;
 render();
 setTimeout(bindPlot, 800);
 </script>
