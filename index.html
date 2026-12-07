@@ -753,7 +753,8 @@ function parkSection(c){
   const areaTxt = v => v==null? "" : (v >= 10000 ? (v/10000).toFixed(1)+"만㎡" : fmt(v)+"㎡");
   const near = p.pd==null? "반경 3km 내 확인된 공원 없음"
     : `<b>${esc(p.pnm)}</b> ${fmt(p.pd)}m` + (p.pa? ` · ${areaTxt(p.pa)}`:"") + (p.pk? ` · ${esc(p.pk)}`:"");
-  const big = p.pb==null? "1만㎡ 이상 공원 없음" : `1만㎡ 이상 공원까지 <b>${fmt(p.pb)}m</b>`;
+  const big = p.pb==null? "3km 안에 1만㎡ 이상 공원 없음"
+    : `<b>${esc(p.pbn||"기준 공원")}</b>까지 <b>${fmt(p.pb)}m</b> (경계 기준)`;
   const counts = p.pn1===0? "반경 1km 안에 확인된 공원이 없습니다"
     : `반경 1km 안 공원 <b>${fmt(p.pn1)}</b>곳`;
   const chips = [
@@ -766,10 +767,10 @@ function parkSection(c){
   const cover = p.pc? "" : ` <span class="badge refbadge">공원 표준데이터 미제출 시군구 — OSM 자료만</span>`;
   return `<h3>공원 · 자연환경</h3>
     <dl class="kv"><dt>가장 가까운 공원</dt><dd>${near}</dd>
-    <dt>규모 있는 공원</dt><dd>${big}</dd></dl>
+    <dt>1만㎡ 이상 공원</dt><dd>${big}</dd></dl>
     <p style="margin:6px 0 0;font-size:12.5px;line-height:1.75">${counts}${widest}${cover}</p>
     <div class="chips">${chips.map(x=>`<span class="chip">${x}</span>`).join("")}</div>
-    <p class="sources">공원은 공공데이터포털 전국도시공원정보표준데이터(자치단체가 조성을 마친 도시공원)와 OpenStreetMap 이름 있는 공원을 60m 이내 중복 없이 합쳤습니다. 거리는 단지 대표점에서 공원 중심점까지 직선거리이고, 반경 안 개수는 공원 면적을 원으로 환산한 경계 근사값을 써서 넓은 공원이 가까이 있으면 포함합니다. 공원면적 합계는 1km 안에 중심이 든 공원의 전체 면적을 더한 근사값입니다. 입지 100점에는 반영하지 않습니다.</p>`;
+    <p class="sources">공원은 공공데이터포털 전국도시공원정보표준데이터(자치단체가 조성을 마친 도시공원)와 OpenStreetMap 이름 있는 공원을 60m 이내 중복 없이 합쳤습니다. 가장 가까운 공원 거리는 단지 대표점에서 공원 중심점까지 직선거리이고, 1만㎡ 이상 공원과 반경 안 개수는 공원 면적을 원으로 환산한 경계 근사값을 씁니다(넓은 공원이 가까이 있으면 포함). 공원면적 합계는 1km 안에 중심이 든 공원의 전체 면적을 더한 근사값입니다. 입지 100점에는 반영하지 않습니다.</p>`;
 }
 
 function terrainSection(c){
@@ -961,7 +962,7 @@ document.getElementById("subline").textContent =
   `평당가 = 거래금액 ÷ (전용면적 × 1.33 ÷ 3.3058) · 세대수·준공은 K-apt, 실거래는 국토교통부 RTMS`;
 document.getElementById("foot").innerHTML =
   `절대가격은 전용 59~85.5㎡ 거래의 공급면적 환산 평당가입니다. 최근 거래가 없으면 마지막 관측 분기를 표시합니다. 상대가격은 최신 3개월의 면적형별 거래만 비교합니다. 현재 입지점수와 과거 종합점수의 산식이 달라 과거 궤적은 기존 종합점수 보기에서 확인할 수 있습니다.<br>
-  출처 · 국토교통부 실거래가, K-apt, 카카오 로컬, 한국교육시설안전원, KTDB, 공공데이터포털 표준데이터(어린이보호구역·과속방지턱·횡단보도), SRTM 30m 고도, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://github.com/Jiwoon625/Project-H#평가기준">산식과 자료 기준일</a>`;
+  출처 · 국토교통부 실거래가, K-apt, 카카오 로컬, 한국교육시설안전원, KTDB, 공공데이터포털 표준데이터(어린이보호구역·과속방지턱·횡단보도·도시공원), SRTM 30m 고도, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://github.com/Jiwoon625/Project-H#평가기준">산식과 자료 기준일</a>`;
 render();
 setTimeout(bindPlot, 800);
 </script>
