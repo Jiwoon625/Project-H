@@ -12,6 +12,7 @@
 - **상품성·환금성**. 기존 세대수·연식·설비 15점을 상품성 100점으로, 회전율·전세가율 15점을 환금성 100점으로 각각 환산합니다. 두 점수는 입지와 별개입니다. 과거 산포도는 기존 종합점수 전용 화면에서 볼 수 있고, 준공 전 관측은 제외합니다.
 - **통근·통학**. 오전 9시까지 도착하는 시간표 경로를 역산합니다. 출발 단지 대표점·목적지에서 900m 이내 정류장을 탐색하고 도보 우회계수 1.3, 보행속도 초속 1.2m, 최초 승차 여유 2분, 환승 여유 3분 및 250m 이내 환승 도보를 적용합니다. 2km 이내는 직접 도보와도 비교합니다. 직장 수·혼잡도 대신 6개 대표 목적지별 예상시간을 제공합니다. 초등 통학구역 경계와 단지 대표점을 교차해 공동통학구역의 복수 학교까지 표시합니다. 보행망에서 후보 출입구를 찾은 경우 출입구를, 나머지는 대표점을 사용합니다. 최대 120m 접속·6km 탐색으로 경로를 추정합니다. 공동통학구역은 가장 긴 통학거리로 평가합니다. 지도에 등록된 주요도로 횡단 지점·계단·경사 정보는 참고항목입니다.
 - **지형·통학 안전**. 2026-12-07 추가한 참고 지표로, **입지 100점 산식과 순위는 바꾸지 않습니다**. 표고는 SRTM 30m 고도자료에서 3×3(약 90m) 최소값 필터로 건물·수목 영향을 덜어낸 근사치(오차 ±5~10m)를 씁니다. 단지 표고와 반경 300m 지형 기복(P90−P10), 배정 초교·최근접역까지의 표고차와 평균 경사(표고차 ÷ 실제 보행 통학거리, 역은 직선거리), 직선 90m 구간의 최대 경사, 통학로 누적 상승을 제공합니다. 보행 안전은 공공데이터포털 표준데이터에서 받은 어린이보호구역(반경 500m 개수·CCTV, 배정 초교까지 거리)과 과속방지턱(반경 300m 개수), 시군구가 등록한 횡단보도(반경 300m 개수)를 보여줍니다. 전국횡단보도표준데이터는 수도권 66개 시군구 중 20개만 등록돼 있어, 미등록 시군구 단지는 횡단보도 수를 표시하지 않습니다. '급경사 지형 제외' 필터는 반경 300m 기복 40m 이상 단지를 숨깁니다. [^t]
+- **공원·자연환경**. 2026-12-07 추가한 참고 지표로, **입지 100점 산식과 순위는 바꾸지 않습니다**. 공공데이터포털 전국도시공원정보표준데이터(자치단체가 조성을 마친 도시공원, 수도권 7,440곳)에 OpenStreetMap의 이름 있는 공원(2,328곳)을 60m 이내 중복 없이 합쳐 단지 대표점에서 반경 300m·500m·1km 안 공원 수와 가장 가까운 공원(이름·중심점 거리·면적·구분), 1만㎡ 이상 공원까지 거리, 1km 안 공원면적 합계, 1km 안 가장 넓은 공원을 보여줍니다. 반경 안 개수는 공원 면적을 원으로 환산한 경계 근사값을 써서 넓은 공원이 가까이 있으면 포함하고, 거리는 중심점까지 직선거리입니다. 표준데이터를 제출하지 않은 시군구(인천 검단구)는 OSM 자료만 쓰며 화면에 표시합니다. '공원 희박(1km 5곳 미만) 제외' 필터는 이런 단지를 숨깁니다. [^p]
 
 ## 데이터와 재생성
 
@@ -24,7 +25,8 @@
 | `roads.osm.pbf` | [Geofabrik 대한민국](https://download.geofabrik.de/asia/south-korea.html) 2026-11-26 추출본. © [OpenStreetMap contributors, ODbL](https://www.openstreetmap.org/copyright). |
 | `sales.db` | [서울 실거래 리포트 공개 원장](https://github.com/silgeorae-report/silgeorae-report.github.io/blob/main/data/pipeline.db). 국토교통부 서울 매매자료 중 해제되지 않은 거래로 최근 계약월을 대조합니다. |
 | SRTM 30m | [AWS elevation-tiles-prod/skadi](https://s3.amazonaws.com/elevation-tiles-prod/skadi/) N36~38·E126~127 6개 타일(2016-04-27 갱신본). 표고·경사 지표 계산에 쓰고 결과는 `terrain.js`(2026-12-07 생성)에 담습니다. |
-| 표준데이터 | 공공데이터포털 [전국어린이보호구역표준데이터](https://www.data.go.kr/data/15012891/standard.do)(14,613건) · [전국과속방지턱표준데이터](https://www.data.go.kr/data/15028195/standard.do)(19,411건) · [전국횡단보도표준데이터](https://www.data.go.kr/data/15028201/standard.do)(58,852건, 시군구 등록분) |
+| 표준데이터 | 공공데이터포털 [전국어린이보호구역표준데이터](https://www.data.go.kr/data/15012891/standard.do)(14,613건) · [전국과속방지턱표준데이터](https://www.data.go.kr/data/15028195/standard.do)(19,411건) · [전국횡단보도표준데이터](https://www.data.go.kr/data/15028201/standard.do)(58,852건, 시군구 등록분) · [전국도시공원정보표준데이터](https://www.data.go.kr/data/15012890/standard.do)(18,558건 중 수도권 7,440건) |
+| OSM 공원 | OpenStreetMap `leisure=park`(Geofabrik 추출본, Overpass로 2026-12-07 조회) 중 이름이 있는 공원 2,328곳. © OpenStreetMap contributors, ODbL |
 
 배포용 HTML은 `python tools/build.py`로 생성합니다. Plotly는 CDN에서 읽으며, 단지·가격·경로 데이터는 HTML에 내장됩니다. 원자료를 갱신할 때는 위 파일을 한 디렉터리에 넣고 저장소 루트에서 다음을 실행합니다.
 
@@ -37,6 +39,8 @@ python tools/build.py
 ```
 
 지형·보행 안전 지표(`terrain.js`)는 별도 작업 경로 `work-apt/terrain/`에서 다시 만듭니다. `prep_dem.py`(SRTM → 최소값 필터 `.npy`) → `extract_osm_walk.py`(횡단보도·신호등·과속방지턱 좌표) → `fetch_stations.py`(역명 → 좌표) → `build_terrain.py`(단지별 표고·경사·보호구역·과속방지턱·횡단보도) → `make_terrain_js.py`(`terrain.js` 생성) → `check_terrain.py`(품질·검증 요약).
+
+공원 지표(`parks.js`)는 `work-apt/parks/`에서 만듭니다. `fetch_parks.py`(도시공원 표준데이터) → `fetch_osm_parks.py`(OSM 공원, 타일 캐시) → `build_parks.py`(단지별 공원 수·거리·면적) → `check_parks.py`(하버사인 독립 검증) → `make_parks_js.py`(`parks.js` 생성). 횡단보도는 포털 OpenAPI `tn_pubr_public_crosswalk_api`를 활용신청해 호출해 봤으나 제공 모집단이 표준데이터 파일과 같아(58,852건, 수도권 20개 시군구) 새로 채울 시군구가 없었습니다.
 
 메모리가 작은 환경(2GB)에서 일부 지역만 추가할 때는 좌표를 단지·학교 주변만 보관하는 `tools/school_routes_fast.py`를 같은 인자로 대신 돌리고, 기존 `access.js`의 기존 단지 값은 그대로 두고 새 단지만 합치는 `tools/merge_access.py commute.json routes.json`을 쓸 수 있습니다. `school_routes_fast.py`는 안양 224건으로 교차검증했고(217건 10m 이내, 평균 오차 2.9m), 그 밖의 규칙은 `school_routes.py`와 같습니다.
 

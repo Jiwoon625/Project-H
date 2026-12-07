@@ -237,6 +237,9 @@
     <label class="chk" id="slopeWrap" title="반경 300m 지형 기복이 40m 이상인 단지를 숨깁니다">
       <input type="checkbox" id="slope"> 급경사 지형 제외
     </label>
+    <label class="chk" id="parkWrap" title="반경 1km 안 공원이 5곳 미만인 단지를 숨깁니다(공원 지표는 참고값)">
+      <input type="checkbox" id="park"> 공원 희박(1km 5곳 미만) 제외
+    </label>
     <div class="grp">
       <label>점 크기</label>
       <div class="seg" id="sizeSeg">
@@ -263,7 +266,7 @@
       <div class="card sidecard" id="detailCard">
         <div class="sidehead"><h2 style="font-size:14px;color:#3b4557">단지 분석</h2></div>
         <div class="empty" id="empty">
-          단지를 선택하면 비교가격, 출근시간, 배정 초등학교와 통학 경로, 단지 지형(표고·경사)과 주변 보행 안전 시설을 볼 수 있습니다. 가격이나 입지점수가 없는 단지도 이름으로 검색할 수 있습니다.
+          단지를 선택하면 비교가격, 출근시간, 배정 초등학교와 통학 경로, 단지 지형(표고·경사)과 주변 보행 안전 시설, 공원·녹지 접근성을 볼 수 있습니다. 가격이나 입지점수가 없는 단지도 이름으로 검색할 수 있습니다.
         </div>
         <div id="detail" style="display:none"></div>
       </div>
@@ -278,6 +281,7 @@ const ACCESS = {"snapshot":"2026-12-07 09:27 KST","hubs":["광화문광장","강
 
 </script>
 <script src="terrain.js"></script>
+<script src="parks.js"></script>
 <script>
 // Derive metrics from the current snapshot; a missing measurement stays null.
 function assessment(home, access) {
@@ -346,7 +350,7 @@ const CUTS = {
   nation: {x:[30,60], y:[1500,3000], label:"전국 (X 30/60점 · Y 1,500/3,000만)"}
 };
 // 처음 화면은 서울만 그린다(전체 지역은 필터에서 고른다). 데이터가 늘어 초기 렌더 비용이 커졌기 때문.
-const state = {view:"r59", preset:"metro", period:10, sido:"서울", gu:"", q:"", quick:false, slope:false, sizeMode:"fix",
+const state = {view:"r59", preset:"metro", period:10, sido:"서울", gu:"", q:"", quick:false, slope:false, park:false, sizeMode:"fix",
                age:"all", line:"", sel:null};
 const POOL = DATA.pool || [], SNM = i => POOL[i] || "";
 /* 지형·보행 안전 지표(terrain.js, 2026-12-07) — 입지점수와 별개인 참고 지표 */
@@ -360,6 +364,17 @@ function terrOf(c){
   return c._tz;
 }
 const reliefOf = c => { const a = TDATA[c.c]; return a && RI >= 0 ? a[RI] : null; };
+/* 공원·자연환경 지표(parks.js, 2026-12-07) — 입지점수와 별개인 참고 지표 */
+const PDATA = (typeof PARKS !== "undefined" && PARKS && PARKS.d) ? PARKS.d : {};
+const PF = (typeof PARKS !== "undefined" && PARKS && PARKS.f) ? PARKS.f : [];
+const P1I = PF.indexOf("pn1");
+function parkOf(c){
+  const a = PDATA[c.c];
+  if (!a) return null;
+  if (!c._pz){ const o = {}; PF.forEach((k,i)=> o[k] = a[i]); c._pz = o; }
+  return c._pz;
+}
+const parkCount1 = c => { const a = PDATA[c.c]; return a && P1I >= 0 ? a[P1I] : null; };
 const SMA = (DATA.meta && DATA.meta.smax) || [24,3,3,12,8,10,10,6,5,4,8,7];
 const CUR_YEAR = DATA.curyear || 2026;
 const AGE_LABEL = {all:"전체 연식", "5":"5년 이내", "10":"10년 이내", "10p":"10년 이상"};
@@ -468,6 +483,7 @@ function filtered(){
     if (ql && !(c.n.toLowerCase().includes(ql) || c.d.toLowerCase().includes(ql))) return false;
     if (state.quick && quadOf(c,cuts)!=="입지상·시세하") return false;
     if (state.slope && (reliefOf(c) || 0) >= 40) return false;
+    if (state.park && (parkCount1(c) || 0) < 5) return false;
     return true;
   });
 }
@@ -676,7 +692,7 @@ function evidenceHtml(c){
       ["대형마트", c.mb!=null? `최근접 <b>${fmt(c.mb)}m</b> · 1km 내 ${c.mk||0}곳` : "반경 1.2km 내 대형마트 없음", P[5], 10],
       ["의료", `${c.hg!=null? `종합병원 <b>${fmt(c.hg)}m</b>` : "종합병원 없음"} · 의원 ${c.md!=null?fmt(c.md)+"m":"–"} · 500m 내 ${c.m5||0}곳`, P[6], 10]
     ], chips: mNotes.concat(hNotes).join(""),
-     note: DATA.meta.park},
+     note: "인프라 20점은 대형마트 10 · 의료 10으로 산정합니다. 공원·녹지 접근성은 2026-12-07부터 단지 상세의 참고 지표로 따로 표시하며 점수에는 넣지 않습니다."},
     {name:"상품성", max:15, rows:[
       ["규모", c.h==null? "–" : `<b>${fmt(c.h)}세대</b>`, P[7], 6],
       ["연식", ageTxt, P[8], 5],
@@ -728,7 +744,32 @@ function currentEvidence(c){
     <p class="sources">KTDB 배포 시간표로 계산한 추정치입니다(원본 파일 2025년 5월 작성). 도보·대기·환승을 포함하며 혼잡과 지연은 반영하지 않습니다.</p>
     <h3>초등학교 통학</h3>${schools||"<p>통학구역 연결 자료 없음</p>"}
     <p class="sources">2026년 9월 통학구역과 단지 대표점의 교차 결과입니다. 시간은 보행망 거리와 시속 4.32km로 계산했습니다. 횡단·계단 정보는 지도에 등록된 범위입니다.</p>
-    ${terrainSection(c)}`;
+    ${terrainSection(c)}${parkSection(c)}`;
+}
+
+function parkSection(c){
+  const p = parkOf(c);
+  if (!p) return "";
+  const areaTxt = v => v==null? "" : (v >= 10000 ? (v/10000).toFixed(1)+"만㎡" : fmt(v)+"㎡");
+  const near = p.pd==null? "반경 3km 내 확인된 공원 없음"
+    : `<b>${esc(p.pnm)}</b> ${fmt(p.pd)}m` + (p.pa? ` · ${areaTxt(p.pa)}`:"") + (p.pk? ` · ${esc(p.pk)}`:"");
+  const big = p.pb==null? "1만㎡ 이상 공원 없음" : `1만㎡ 이상 공원까지 <b>${fmt(p.pb)}m</b>`;
+  const counts = p.pn1===0? "반경 1km 안에 확인된 공원이 없습니다"
+    : `반경 1km 안 공원 <b>${fmt(p.pn1)}</b>곳`;
+  const chips = [
+    `300m <b>${fmt(p.pn3)}</b>곳`,
+    `500m <b>${fmt(p.pn5)}</b>곳`,
+    `1km <b>${fmt(p.pn1)}</b>곳`,
+    p.ps1? `1km 안 공원면적 <b>${areaTxt(p.ps1)}</b>` : "1km 안 공원면적 자료 없음"
+  ];
+  const widest = p.pl? `<br>1km 안 가장 넓은 공원 <b>${esc(p.pln)}</b> ${areaTxt(p.pl)}` : "";
+  const cover = p.pc? "" : ` <span class="badge refbadge">공원 표준데이터 미제출 시군구 — OSM 자료만</span>`;
+  return `<h3>공원 · 자연환경</h3>
+    <dl class="kv"><dt>가장 가까운 공원</dt><dd>${near}</dd>
+    <dt>규모 있는 공원</dt><dd>${big}</dd></dl>
+    <p style="margin:6px 0 0;font-size:12.5px;line-height:1.75">${counts}${widest}${cover}</p>
+    <div class="chips">${chips.map(x=>`<span class="chip">${x}</span>`).join("")}</div>
+    <p class="sources">공원은 공공데이터포털 전국도시공원정보표준데이터(자치단체가 조성을 마친 도시공원)와 OpenStreetMap 이름 있는 공원을 60m 이내 중복 없이 합쳤습니다. 거리는 단지 대표점에서 공원 중심점까지 직선거리이고, 반경 안 개수는 공원 면적을 원으로 환산한 경계 근사값을 써서 넓은 공원이 가까이 있으면 포함합니다. 공원면적 합계는 1km 안에 중심이 든 공원의 전체 면적을 더한 근사값입니다. 입지 100점에는 반영하지 않습니다.</p>`;
 }
 
 function terrainSection(c){
@@ -886,6 +927,11 @@ document.getElementById("quick").onchange = e=>{
 document.getElementById("slope").onchange = e=>{
   state.slope = e.target.checked;
   document.getElementById("slopeWrap").classList.toggle("on", state.slope);
+  render(); if(state.sel) plotlyTrajRefresh(state.sel);
+};
+document.getElementById("park").onchange = e=>{
+  state.park = e.target.checked;
+  document.getElementById("parkWrap").classList.toggle("on", state.park);
   render(); if(state.sel) plotlyTrajRefresh(state.sel);
 };
 
