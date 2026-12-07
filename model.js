@@ -13,7 +13,7 @@ function assessment(home, access) {
   const school = schoolRows.length && walkable.length === schoolRows.length
     ? 18 * share((1800 - Math.max(...walkable.map(row => row[1]))) / 1500) : null;
   const secondary = factors[4] / 2;
-  const amenities = 1.4 * (factors[5] + factors[6]);
+  const amenities = 1.4 * (factors[5] + factors[6] + (factors[12] || 0) + (factors[13] || 0));
   const x = trips != null && school != null ? trips + rail + school + secondary + amenities : null;
   return {x, trips, rail, school, secondary, amenities,
     product: 100 * (factors[7] + factors[8] + factors[9]) / 15,
