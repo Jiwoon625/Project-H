@@ -14,10 +14,38 @@ function assessment(home, access) {
     ? 18 * share((1800 - Math.max(...walkable.map(row => row[1]))) / 1500) : null;
   const secondary = factors[4] / 2;
   const amenities = 1.4 * (factors[5] + factors[6] + (factors[12] || 0) + (factors[13] || 0));
-  const x = trips != null && school != null ? trips + rail + school + secondary + amenities : null;
-  return {x, trips, rail, school, secondary, amenities,
+  const terrain = slopePenalty(home.c);
+  const base = trips != null && school != null ? trips + rail + school + secondary + amenities : null;
+  const x = base != null ? Math.max(0, base + (terrain.total || 0)) : null;
+  return {x, base, trips, rail, school, secondary, amenities, slope: terrain.total, slopeParts: terrain,
     product: 100 * (factors[7] + factors[8] + factors[9]) / 15,
     demand: 100 * (factors[10] + factors[11]) / 15};
+}
+
+// 경사 감점(최대 -4점, 2026-12-12). terrain.js(SRTM 30m) 값을 쓴다.
+// ① 단지 반경 300m 기복: 10m 미만 0, 10~20m -0.5, 20~40m -1, 40m 이상 -2
+// ② 배정 초교까지 표고차(오르막·내리막 무관): 5m 미만 0, 5~15m -0.5, 15m 이상 -1
+// ③ 가장 가까운 역까지 표고차: ②와 같은 구간
+// 자료가 없는 항목은 감점하지 않고 null로 남긴다(화면에 '경사 미확인').
+// 최대 경사(90m 구간)는 건물·언덕 하나에도 튀어서 쓰지 않는다.
+function slopePenalty(code) {
+  const T = typeof TERRAIN !== 'undefined' && TERRAIN ? TERRAIN : null;
+  const row = T && T.d ? T.d[code] : null;
+  const pick = key => {
+    const i = row ? T.f.indexOf(key) : -1;
+    return i >= 0 && Number.isFinite(row[i]) ? row[i] : null;
+  };
+  const relief = pick('rl'), school = pick('ds'), station = pick('dt');
+  const step = v => v == null ? null : (Math.abs(v) < 5 ? 0 : Math.abs(v) < 15 ? -0.5 : -1);
+  const parts = {
+    relief: relief == null ? null : (relief < 10 ? 0 : relief < 20 ? -0.5 : relief < 40 ? -1 : -2),
+    school: step(school),
+    station: step(station)
+  };
+  const known = Object.values(parts).filter(v => v != null);
+  return {...parts, reliefM: relief, schoolM: school, stationM: station,
+    total: known.length ? known.reduce((a, b) => a + b, 0) : null,
+    missing: Object.keys(parts).filter(k => parts[k] == null)};
 }
 
 function distanceMeters(a, b) {

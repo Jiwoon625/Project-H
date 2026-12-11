@@ -299,10 +299,38 @@ function assessment(home, access) {
     ? 18 * share((1800 - Math.max(...walkable.map(row => row[1]))) / 1500) : null;
   const secondary = factors[4] / 2;
   const amenities = 1.4 * (factors[5] + factors[6] + (factors[12] || 0) + (factors[13] || 0));
-  const x = trips != null && school != null ? trips + rail + school + secondary + amenities : null;
-  return {x, trips, rail, school, secondary, amenities,
+  const terrain = slopePenalty(home.c);
+  const base = trips != null && school != null ? trips + rail + school + secondary + amenities : null;
+  const x = base != null ? Math.max(0, base + (terrain.total || 0)) : null;
+  return {x, base, trips, rail, school, secondary, amenities, slope: terrain.total, slopeParts: terrain,
     product: 100 * (factors[7] + factors[8] + factors[9]) / 15,
     demand: 100 * (factors[10] + factors[11]) / 15};
+}
+
+// 경사 감점(최대 -4점, 2026-12-12). terrain.js(SRTM 30m) 값을 쓴다.
+// ① 단지 반경 300m 기복: 10m 미만 0, 10~20m -0.5, 20~40m -1, 40m 이상 -2
+// ② 배정 초교까지 표고차(오르막·내리막 무관): 5m 미만 0, 5~15m -0.5, 15m 이상 -1
+// ③ 가장 가까운 역까지 표고차: ②와 같은 구간
+// 자료가 없는 항목은 감점하지 않고 null로 남긴다(화면에 '경사 미확인').
+// 최대 경사(90m 구간)는 건물·언덕 하나에도 튀어서 쓰지 않는다.
+function slopePenalty(code) {
+  const T = typeof TERRAIN !== 'undefined' && TERRAIN ? TERRAIN : null;
+  const row = T && T.d ? T.d[code] : null;
+  const pick = key => {
+    const i = row ? T.f.indexOf(key) : -1;
+    return i >= 0 && Number.isFinite(row[i]) ? row[i] : null;
+  };
+  const relief = pick('rl'), school = pick('ds'), station = pick('dt');
+  const step = v => v == null ? null : (Math.abs(v) < 5 ? 0 : Math.abs(v) < 15 ? -0.5 : -1);
+  const parts = {
+    relief: relief == null ? null : (relief < 10 ? 0 : relief < 20 ? -0.5 : relief < 40 ? -1 : -2),
+    school: step(school),
+    station: step(station)
+  };
+  const known = Object.values(parts).filter(v => v != null);
+  return {...parts, reliefM: relief, schoolM: school, stationM: station,
+    total: known.length ? known.reduce((a, b) => a + b, 0) : null,
+    missing: Object.keys(parts).filter(k => parts[k] == null)};
 }
 
 function distanceMeters(a, b) {
@@ -353,7 +381,7 @@ const CUTS = {
 const state = {view:"r59", preset:"metro", period:10, sido:"서울", gu:"", q:"", quick:false, slope:false, park:false, sizeMode:"fix",
                age:"all", line:"", sel:null};
 const POOL = DATA.pool || [], SNM = i => POOL[i] || "";
-/* 지형·보행 안전 지표(terrain.js, 2026-12-07) — 입지점수와 별개인 참고 지표 */
+/* 지형·보행 안전 지표(terrain.js, 2026-12-07) — 기복·초교·역 표고차는 경사 감점(최대 −4점, 2026-12-12)으로 입지점수에 반영 */
 const TDATA = (typeof TERRAIN !== "undefined" && TERRAIN && TERRAIN.d) ? TERRAIN.d : {};
 const TF = (typeof TERRAIN !== "undefined" && TERRAIN && TERRAIN.f) ? TERRAIN.f : [];
 const RI = TF.indexOf("rl");
@@ -735,7 +763,8 @@ function comparisonPanel(c,area){
 function currentEvidence(c){
   const s=scores.get(c.c), a=accessFor(c);
   const lines=[["업무지구 접근",s.trips,36],["역 접근",s.rail,14],["배정 초교 통학",s.school,18],["중·고교 접근",s.secondary,4],["생활 인프라",s.amenities,28]];
-  const components=lines.map(([name,value,max])=>`<dt>${name}</dt><dd>${fmt(value,1)} / ${max}</dd>`).join("");
+  const slopeTxt = s.slope==null ? "경사 미확인 (감점 없음)" : (s.slope===0 ? "0" : "−"+fmt(Math.abs(s.slope),1))+" / −4"+(s.slopeParts&&s.slopeParts.missing.length?" (일부 미확인)":"");
+  const components=lines.map(([name,value,max])=>`<dt>${name}</dt><dd>${fmt(value,1)} / ${max}</dd>`).join("")+`<dt>경사 감점</dt><dd>${slopeTxt}</dd>`;
   const hubs=ACCESS.hubs.map((name,i)=>`<dt>${esc(name)}</dt><dd>${a?.times?.[i]!=null?a.times[i]+"분":"경로 미확인"}</dd>`).join("");
   const schools=(a?.schools||[]).map(([name,meters,cross,homeGate,schoolGate,steps,slope])=>
     `<p><b>${esc(name)}</b> · ${meters==null?"경로 미확인":fmt(meters)+"m · 약 "+Math.ceil(meters/72)+"분"}<br>${meters==null?"":(homeGate?"단지 출입구":"단지 대표점")+" → "+(schoolGate?"교문":"학교 대표점")+" · 지도에 표시된 주요도로 횡단 지점 "+cross+"개"+(steps?" · 계단 구간 있음":"")+(slope!=null?" · 경사 태그 최대 "+fmt(slope,1)+"%":" · 경사 자료 없음")}</p>`).join("");
@@ -793,12 +822,15 @@ function terrainSection(c){
     `과속방지턱 300m <b>${fmt(t.bp3)}</b>개`,
     t.xn3==null? "횡단보도 자료 없음(시군구 미등록)" : `횡단보도 300m <b>${fmt(t.xn3)}</b>개`
   ];
+  const sp = (scores.get(c.c)||{}).slopeParts;
+  const pen = v => v==null? "미확인" : (v===0? "0점" : "−"+fmt(Math.abs(v),1)+"점");
+  const slopeRow = sp ? `<dt>경사 감점</dt><dd>${sp.total==null? "경사 미확인 (감점 없음)" : pen(sp.total)+" (단지 주변 "+pen(sp.relief)+" · 초교 "+pen(sp.school)+" · 역 "+pen(sp.station)+")"}</dd>` : "";
   return `<h3>지형 · 통학 안전</h3>
     <dl class="kv"><dt>단지 표고</dt><dd>${fmt(t.el)}m</dd>
-    <dt>반경 300m 기복</dt><dd>${relTxt}</dd></dl>
+    <dt>반경 300m 기복</dt><dd>${relTxt}</dd>${slopeRow}</dl>
     <p style="margin:6px 0 0;font-size:12.5px;line-height:1.75">${school}${gs}${ms}${rs}<br>${station}<br>${zone}</p>
     <div class="chips">${chips.map(x=>`<span class="chip">${x}</span>`).join("")}</div>
-    <p class="sources">표고는 SRTM 30m 고도자료를 건물 영향(90m 최소값) 완화 처리해 계산한 근사치(±5~10m)입니다. 배정 초교 표고차는 실제 보행 통학거리, 최대 경사는 직선 90m 구간 기준입니다. 어린이보호구역·과속방지턱은 공공데이터포털 표준데이터(2026-12 기준), 횡단보도는 시군구 등록분만 반영되어 미등록 시군구는 표시하지 않습니다.</p>`;
+    <p class="sources">표고는 SRTM 30m 고도자료를 건물 영향(90m 최소값) 완화 처리해 계산한 근사치(±5~10m)입니다. 경사 감점(최대 −4점)은 반경 300m 기복(10m 미만 0 · 20m 미만 −0.5 · 40m 미만 −1 · 그 이상 −2), 배정 초교와 최근접역까지 표고차(각각 5m 미만 0 · 15m 미만 −0.5 · 그 이상 −1)로 매기고, 자료가 없는 항목은 감점하지 않습니다. 배정 초교 표고차는 실제 보행 통학거리, 최대 경사는 직선 90m 구간 기준입니다. 어린이보호구역·과속방지턱은 공공데이터포털 표준데이터(2026-12 기준), 횡단보도는 시군구 등록분만 반영되어 미등록 시군구는 표시하지 않습니다.</p>`;
 }
 
 function showDetail(code){
