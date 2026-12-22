@@ -1,0 +1,39 @@
+"""Collect RTMS apartment sale trades for the dashboard's districts (data.json) into rtms_trades.csv."""
+import csv, json, os, sys, time, urllib.parse, urllib.request
+import xml.etree.ElementTree as ET
+KEY = os.environ["DATA_GO_KR_KEY"]
+MONTHS = sys.argv[1].split(",") if len(sys.argv) > 1 else ["202609", "202610", "202611"]
+URL = "https://apis.data.go.kr/1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade"
+dists = json.load(open("data.json"))["districts"]
+F = ["sggCd","umdNm","jibun","aptNm","aptSeq","excluUseAr","dealAmount","dealYear","dealMonth","dealDay","floor","buildYear","cdealType","cdealDay"]
+rows, log = [], []
+def get(lawd, ym, page):
+    q = urllib.parse.urlencode({"LAWD_CD": lawd, "DEAL_YMD": ym, "numOfRows": 1000, "pageNo": page})
+    for t in range(4):
+        try:
+            with urllib.request.urlopen(f"{URL}?serviceKey={urllib.parse.quote(KEY, safe='')}&{q}", timeout=60) as r:
+                return ET.fromstring(r.read())
+        except Exception as e:
+            err = e; time.sleep(3 * (t + 1))
+    raise err
+for d in dists:
+    for ym in MONTHS:
+        page, got, total = 1, 0, None
+        while True:
+            x = get(d["c"], ym, page)
+            code = x.findtext(".//resultCode")
+            if code not in ("00", "000"):
+                log.append([d["c"], ym, "ERR", code, x.findtext(".//resultMsg")]); break
+            total = int(x.findtext(".//totalCount") or 0)
+            items = x.findall(".//item")
+            for it in items:
+                rows.append({k: (it.findtext(k) or "").strip() for k in F} | {"lawd": d["c"], "ym": ym})
+            got += len(items)
+            if got >= total or not items: break
+            page += 1
+        log.append([d["c"], ym, "OK", total, got])
+with open("rtms_trades.csv", "w", newline="", encoding="utf-8") as f:
+    w = csv.DictWriter(f, fieldnames=F + ["lawd", "ym"]); w.writeheader(); w.writerows(rows)
+with open("rtms_log.csv", "w", newline="", encoding="utf-8") as f:
+    csv.writer(f).writerows([["lawd","ym","status","total","got"]] + log)
+print(len(rows), "rows;", sum(1 for l in log if l[2] != "OK"), "errors")

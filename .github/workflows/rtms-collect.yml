@@ -1,0 +1,19 @@
+name: rtms-collect
+on:
+  push:
+    branches: [rtms-collect]
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/rtms_collect.py 202609,202610,202611
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rtms
+          path: |
+            rtms_trades.csv
+            rtms_log.csv
