@@ -1,7 +1,9 @@
 """Collect RTMS apartment sale trades for the dashboard's districts (data.json) into rtms_trades.csv."""
-import csv, json, os, sys, time, urllib.parse, urllib.request
+import urllib.error, csv, json, os, sys, time, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
-KEY = os.environ["DATA_GO_KR_KEY"]
+KEY = os.environ.get("DATA_GO_KR_KEY", "").strip()
+print("key length", len(KEY), "has %", "%" in KEY)
+KQ = KEY if "%" in KEY else urllib.parse.quote(KEY, safe="")
 MONTHS = sys.argv[1].split(",") if len(sys.argv) > 1 else ["202609", "202610", "202611"]
 URL = "https://apis.data.go.kr/1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade"
 dists = json.load(open("data.json"))["districts"]
@@ -11,8 +13,13 @@ def get(lawd, ym, page):
     q = urllib.parse.urlencode({"LAWD_CD": lawd, "DEAL_YMD": ym, "numOfRows": 1000, "pageNo": page})
     for t in range(4):
         try:
-            with urllib.request.urlopen(f"{URL}?serviceKey={urllib.parse.quote(KEY, safe='')}&{q}", timeout=60) as r:
+            with urllib.request.urlopen(f"{URL}?serviceKey={KQ}&{q}", timeout=60) as r:
                 return ET.fromstring(r.read())
+        except urllib.error.HTTPError as e:
+            body = e.read()[:400].decode("utf-8", "replace")
+            print("HTTP", e.code, body.replace(KEY, "***"))
+            if e.code in (401, 403): raise
+            err = e; time.sleep(3 * (t + 1))
         except Exception as e:
             err = e; time.sleep(3 * (t + 1))
     raise err
