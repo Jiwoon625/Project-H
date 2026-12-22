@@ -10,7 +10,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           for ep in RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev; do
-            curl -s -m 30 "https://apis.data.go.kr/1613000/$ep?serviceKey=$DATA_GO_KR_KEY&LAWD_CD=11350&DEAL_YMD=202611&numOfRows=1&pageNo=1" | head -c 300 | sed "s/$DATA_GO_KR_KEY/***/g"; echo " <- $ep"
+            curl -s -m 90 -w " [%{http_code}]" "https://apis.data.go.kr/1613000/$ep?serviceKey=$DATA_GO_KR_KEY&LAWD_CD=11350&DEAL_YMD=202611&numOfRows=1&pageNo=1" | head -c 300 | sed "s/$DATA_GO_KR_KEY/***/g"; echo " <- $ep"
           done
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}

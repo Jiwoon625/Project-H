@@ -11,9 +11,9 @@ F = ["sggCd","umdNm","jibun","aptNm","aptSeq","excluUseAr","dealAmount","dealYea
 rows, log = [], []
 def get(lawd, ym, page):
     q = urllib.parse.urlencode({"LAWD_CD": lawd, "DEAL_YMD": ym, "numOfRows": 1000, "pageNo": page})
-    for t in range(4):
+    for t in range(6):
         try:
-            with urllib.request.urlopen(f"{URL}?serviceKey={KQ}&{q}", timeout=60) as r:
+            with urllib.request.urlopen(f"{URL}?serviceKey={KQ}&{q}", timeout=120) as r:
                 return ET.fromstring(r.read())
         except urllib.error.HTTPError as e:
             body = e.read()[:400].decode("utf-8", "replace")
