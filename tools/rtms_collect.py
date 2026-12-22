@@ -5,7 +5,7 @@ KEY = os.environ.get("DATA_GO_KR_KEY", "").strip()
 print("key length", len(KEY), "has %", "%" in KEY)
 KQ = KEY if "%" in KEY else urllib.parse.quote(KEY, safe="")
 MONTHS = sys.argv[1].split(",") if len(sys.argv) > 1 else ["202609", "202610", "202611"]
-URL = "https://apis.data.go.kr/1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade"
+URL = "https://apis.data.go.kr/1613000/RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev"
 dists = json.load(open("data.json"))["districts"]
 F = ["sggCd","umdNm","jibun","aptNm","aptSeq","excluUseAr","dealAmount","dealYear","dealMonth","dealDay","floor","buildYear","cdealType","cdealDay"]
 rows, log = [], []
