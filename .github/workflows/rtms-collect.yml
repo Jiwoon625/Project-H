@@ -8,7 +8,7 @@ jobs:
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
-      - run: timeout 45m python3 tools/rtms_collect.py 202609,202610,202611
+      - run: timeout 45m python3 tools/rtms_collect.py 202609,202610,202611 41171,41173,41500
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
       - if: always()

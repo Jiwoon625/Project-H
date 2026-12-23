@@ -10,6 +10,9 @@ KQ = KEY if "%" in KEY else urllib.parse.quote(KEY, safe="")
 MONTHS = sys.argv[1].split(",") if len(sys.argv) > 1 else ["202609", "202610", "202611"]
 URL = "https://apis.data.go.kr/1613000/RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev"
 dists = json.load(open("data.json"))["districts"]
+if len(sys.argv) > 2:
+    want = sys.argv[2].split(",")
+    dists = [{"c": c, "n": c} for c in want]
 F = ["sggCd","umdNm","jibun","aptNm","aptSeq","excluUseAr","dealAmount","dealYear","dealMonth","dealDay","floor","buildYear","cdealType","cdealDay"]
 rows, log = [], []
 import subprocess
