@@ -14,9 +14,9 @@ F = ["sggCd","umdNm","jibun","aptNm","aptSeq","excluUseAr","dealAmount","dealYea
 rows, log = [], []
 def get(lawd, ym, page):
     q = urllib.parse.urlencode({"LAWD_CD": lawd, "DEAL_YMD": ym, "numOfRows": 1000, "pageNo": page})
-    for t in range(6):
+    for t in range(3):
         try:
-            with urllib.request.urlopen(f"{URL}?serviceKey={KQ}&{q}", timeout=120) as r:
+            with urllib.request.urlopen(f"{URL}?serviceKey={KQ}&{q}", timeout=30) as r:
                 return ET.fromstring(r.read())
         except urllib.error.HTTPError as e:
             body = e.read()[:400].decode("utf-8", "replace")
@@ -27,26 +27,42 @@ def get(lawd, ym, page):
             err = e; time.sleep(3 * (t + 1))
     return err
 failed = []
-for d in dists:
-    for ym in MONTHS:
+from concurrent.futures import ThreadPoolExecutor
+import threading
+lock = threading.Lock()
+def one(job):
+    d, ym = job
+    loc_rows, loc_log = [], []
+    if True:
         page, got, total, st = 1, 0, None, "OK"
         while True:
             x = get(d["c"], ym, page)
             if isinstance(x, Exception):
-                log.append([d["c"], ym, "FAIL", repr(x)[:80], got]); failed.append((d["c"], ym)); st = "FAIL"; break
+                loc_log.append([d["c"], ym, "FAIL", repr(x)[:80], got]); st = "FAIL"; break
             code = x.findtext(".//resultCode")
             if code not in ("00", "000"):
-                log.append([d["c"], ym, "ERR", code, x.findtext(".//resultMsg")]); st = "ERR"; break
+                loc_log.append([d["c"], ym, "ERR", code, x.findtext(".//resultMsg")]); st = "ERR"; break
             total = int(x.findtext(".//totalCount") or 0)
             items = x.findall(".//item")
             for it in items:
-                rows.append({k: (it.findtext(k) or "").strip() for k in F} | {"lawd": d["c"], "ym": ym})
+                loc_rows.append({k: (it.findtext(k) or "").strip() for k in F} | {"lawd": d["c"], "ym": ym})
             got += len(items)
             if got >= total or not items: break
             page += 1
         if st == "OK":
-            log.append([d["c"], ym, "OK", total, got])
-    print(d["c"], d["n"], len(rows), flush=True)
+            loc_log.append([d["c"], ym, "OK", total, got])
+    with lock:
+        rows.extend(loc_rows); log.extend(loc_log)
+        print(d["c"], d["n"], ym, st, len(loc_rows), flush=True)
+jobs = [(d, ym) for d in dists for ym in MONTHS]
+with ThreadPoolExecutor(6) as ex:
+    list(ex.map(one, jobs))
+retry = [(d, ym) for d in dists for ym in MONTHS if any(l[0] == d["c"] and l[1] == ym and l[2] == "FAIL" for l in log)]
+if retry:
+    log[:] = [l for l in log if l[2] != "FAIL"]
+    rows[:] = [r for r in rows if (r["lawd"], r["ym"]) not in {(d["c"], ym) for d, ym in retry}]
+    with ThreadPoolExecutor(3) as ex:
+        list(ex.map(one, retry))
 with open("rtms_trades.csv", "w", newline="", encoding="utf-8") as f:
     w = csv.DictWriter(f, fieldnames=F + ["lawd", "ym"]); w.writeheader(); w.writerows(rows)
 with open("rtms_log.csv", "w", newline="", encoding="utf-8") as f:
