@@ -5,10 +5,10 @@ on:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
-      - run: python3 tools/rtms_collect.py 202609,202610,202611
+      - run: timeout 45m python3 tools/rtms_collect.py 202609,202610,202611
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
       - if: always()

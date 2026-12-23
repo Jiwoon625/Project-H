@@ -12,19 +12,24 @@ URL = "https://apis.data.go.kr/1613000/RTMSDataSvcAptTradeDev/getRTMSDataSvcAptT
 dists = json.load(open("data.json"))["districts"]
 F = ["sggCd","umdNm","jibun","aptNm","aptSeq","excluUseAr","dealAmount","dealYear","dealMonth","dealDay","floor","buildYear","cdealType","cdealDay"]
 rows, log = [], []
+import subprocess
 def get(lawd, ym, page):
     q = urllib.parse.urlencode({"LAWD_CD": lawd, "DEAL_YMD": ym, "numOfRows": 1000, "pageNo": page})
+    err = None
     for t in range(3):
-        try:
-            with urllib.request.urlopen(f"{URL}?serviceKey={KQ}&{q}", timeout=30) as r:
-                return ET.fromstring(r.read())
-        except urllib.error.HTTPError as e:
-            body = e.read()[:400].decode("utf-8", "replace")
-            print("HTTP", e.code, body.replace(KEY, "***"))
-            if e.code in (401, 403): raise
-            err = e; time.sleep(3 * (t + 1))
-        except Exception as e:
-            err = e; time.sleep(3 * (t + 1))
+        p = subprocess.run(["curl", "-s", "-m", "60", "-w", "\n%{http_code}", f"{URL}?serviceKey={KQ}&{q}"], capture_output=True)
+        body, _, code = p.stdout.rpartition(b"\n")
+        code = code.decode()
+        if code == "200":
+            try:
+                return ET.fromstring(body)
+            except Exception as e:
+                err = e
+        else:
+            err = RuntimeError(f"curl rc={p.returncode} http={code} {body[:120].decode('utf-8','replace')}")
+            if code in ("401", "403"):
+                print("AUTH", code, body[:300].decode("utf-8", "replace").replace(KEY, "***")); raise err
+        time.sleep(3 * (t + 1))
     return err
 failed = []
 from concurrent.futures import ThreadPoolExecutor
@@ -38,7 +43,7 @@ def one(job):
         while True:
             x = get(d["c"], ym, page)
             if isinstance(x, Exception):
-                loc_log.append([d["c"], ym, "FAIL", repr(x)[:80], got]); st = "FAIL"; break
+                loc_log.append([d["c"], ym, "FAIL", repr(x)[:120], got]); st = "FAIL"; print("FAILREASON", repr(x)[:200].replace(KEY,"***"), flush=True); break
             code = x.findtext(".//resultCode")
             if code not in ("00", "000"):
                 loc_log.append([d["c"], ym, "ERR", code, x.findtext(".//resultMsg")]); st = "ERR"; break
