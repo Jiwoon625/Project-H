@@ -1,6 +1,9 @@
 """Collect RTMS apartment sale trades for the dashboard's districts (data.json) into rtms_trades.csv."""
 import urllib.error, csv, json, os, sys, time, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
+import socket
+_gai = socket.getaddrinfo
+socket.getaddrinfo = lambda h, *a, **k: [r for r in _gai(h, *a, **k) if r[0] == socket.AF_INET] or _gai(h, *a, **k)
 KEY = os.environ.get("DATA_GO_KR_KEY", "").strip()
 print("key length", len(KEY), "has %", "%" in KEY)
 KQ = KEY if "%" in KEY else urllib.parse.quote(KEY, safe="")
@@ -22,15 +25,18 @@ def get(lawd, ym, page):
             err = e; time.sleep(3 * (t + 1))
         except Exception as e:
             err = e; time.sleep(3 * (t + 1))
-    raise err
+    return err
+failed = []
 for d in dists:
     for ym in MONTHS:
-        page, got, total = 1, 0, None
+        page, got, total, st = 1, 0, None, "OK"
         while True:
             x = get(d["c"], ym, page)
+            if isinstance(x, Exception):
+                log.append([d["c"], ym, "FAIL", repr(x)[:80], got]); failed.append((d["c"], ym)); st = "FAIL"; break
             code = x.findtext(".//resultCode")
             if code not in ("00", "000"):
-                log.append([d["c"], ym, "ERR", code, x.findtext(".//resultMsg")]); break
+                log.append([d["c"], ym, "ERR", code, x.findtext(".//resultMsg")]); st = "ERR"; break
             total = int(x.findtext(".//totalCount") or 0)
             items = x.findall(".//item")
             for it in items:
@@ -38,7 +44,9 @@ for d in dists:
             got += len(items)
             if got >= total or not items: break
             page += 1
-        log.append([d["c"], ym, "OK", total, got])
+        if st == "OK":
+            log.append([d["c"], ym, "OK", total, got])
+    print(d["c"], d["n"], len(rows), flush=True)
 with open("rtms_trades.csv", "w", newline="", encoding="utf-8") as f:
     w = csv.DictWriter(f, fieldnames=F + ["lawd", "ym"]); w.writeheader(); w.writerows(rows)
 with open("rtms_log.csv", "w", newline="", encoding="utf-8") as f:
