@@ -195,7 +195,7 @@
   <div class="card controls">
     <div class="grp">
       <label for="view">가격 보기</label>
-      <select id="view"><option value="r59">59㎡ 비교단지 대비</option><option value="r84">84㎡ 비교단지 대비</option><option value="absolute">절대 평당가</option><option value="history">기존 종합점수 · 과거 궤적</option></select>
+      <select id="view"><option value="r59" data-band="1">59㎡ 비교단지 대비</option><option value="r84" data-band="1">84㎡ 비교단지 대비</option><option value="absolute">절대 평당가</option><option value="history">기존 종합점수 · 과거 궤적</option></select>
     </div>
     <div class="grp" id="presetGroup">
       <label>가격 기준</label>
@@ -283,6 +283,7 @@
 <script src="model.js"></script>
 <script>
 const DATA = /*__DATA__*/;
+const AREA_BANDS = /*__BANDS__*/;
 const POINTS = DATA.points, YEARS = DATA.years, LAST = POINTS.length - 1;
 const CUTS = {
   metro:  {x:[30,60], y:[2000,3500], label:"수도권 (X 30/60점 · Y 2,000/3,500만)"},
@@ -323,14 +324,24 @@ const fmt = (v,d=0)=> v==null ? "–" : v.toLocaleString("ko-KR",{minimumFractio
 const fmtEok = v => v==null ? "–" : (v/10000).toFixed(2)+"억";
 const tier = (v,cuts) => v==null ? null : (v < cuts[0] ? "하" : (v < cuts[1] ? "중" : "상"));
 const scores = new Map();
-const comparisons = {r59:peerComparisons(DATA.complexes,59),r84:peerComparisons(DATA.complexes,84)};
+// 면적형 비교군: area_bands.json 한 곳에서 정의(전용 min 이상 max 미만). 지역이 맞고 그 면적 가격이 있는 단지가 있을 때만 켠다.
+const bandInRegion = (b,c) => b.regions === "*" || b.regions.includes(c.si+" "+c.g);
+const ACTIVE_BANDS = AREA_BANDS.bands.filter(b => DATA.complexes.some(c => !c.peerOnly && bandInRegion(b,c) && c["n"+b.key] > 0));
+const bandHomes = (homes,b) => homes.filter(c => bandInRegion(b,c));
+const comparisons = Object.fromEntries(ACTIVE_BANDS.map(b => ["r"+b.key, peerComparisons(bandHomes(DATA.complexes,b), b.key)]));
+(() => { const sel = document.getElementById("view");
+  sel.querySelectorAll("option[data-band]").forEach(o => o.remove());
+  const first = sel.querySelector("option");
+  for (const b of ACTIVE_BANDS) { const o = document.createElement("option"); o.value = "r"+b.key; o.dataset.band = "1";
+    o.textContent = b.label+" 비교단지 대비"; sel.insertBefore(o, first); }
+  sel.value = state.view; })();
 function accessFor(c){
   const a = ACCESS.homes[c.c];
   return a && a.lat === c.lat && a.lng === c.lng ? a : null;
 }
 for (const c of DATA.complexes) scores.set(c.c,assessment(c,accessFor(c)));
-const isRelative = () => state.view === "r59" || state.view === "r84";
-const areaOf = () => state.view === "r84" ? 84 : 59;
+const isRelative = () => Object.prototype.hasOwnProperty.call(comparisons, state.view);
+const areaOf = () => isRelative() ? +state.view.slice(1) : 59;
 const peer = c => comparisons[state.view]?.get(c.c);
 const xValue = c => state.view === "history" ? c.x : scores.get(c.c).x;
 const yValue = c => isRelative() ? peer(c)?.gap ?? null : c.y2;
@@ -656,14 +667,15 @@ function evidenceHtml(c){
 
 function comparisonPanel(c,area){
   const r=comparisons["r"+area].get(c.c);
-  const month=ACCESS.snapshot===DATA.generated ? accessFor(c)?.months?.[area] : null;
+  const lm=c["m"+area];   // 면적 구간 도구(tools/area_bands.py)가 채운 최근 거래월
+  const month=(ACCESS.snapshot===DATA.generated ? accessFor(c)?.months?.[area] : null) || (lm ? lm.slice(0,4)+"-"+lm.slice(4) : null);
   const date=month || (c["n"+area] ? "월 미확인 · "+POINTS[LAST] : "해당 기간 거래 없음");
   const adjacent=!!r?.adjacent;
   const badge=adjacent?` <span class="badge refbadge">인접 구 포함(참고)</span>`:"";
   const summary=`${area}㎡ · ${gapText(r?.gap)} · ${r?.confidence||"자료 부족"}${adjacent?" · 인접 구 포함":""}`;
   const prices=r?.peers.map(p=>`<tr><td>${esc(p.n)}</td><td>${fmtEok(p["p"+area])}</td><td>${p["n"+area]}</td></tr>`).join("") || "";
   return `<details ${isRelative() && area===areaOf()?"open":""}><summary>${summary}</summary>
-    <dl class="kv"><dt>우리 단지 중위가격</dt><dd>${fmtEok(c["p"+area])} · ${c["n"+area]||0}건</dd>
+    <dl class="kv"><dt>우리 단지 중위가격</dt><dd>${fmtEok(c["p"+area])} · ${c["n"+area]||0}건</dd>${c["a"+area]?`<dt>거래 전용면적</dt><dd>${c["a"+area].map(a=>a+"㎡").join(", ")}</dd>`:""}
     <dt>최근 계약월</dt><dd>${date}</dd><dt>비교단지 중위가격</dt><dd>${fmtEok(r?.median)}</dd>
     <dt>비교 근거</dt><dd>${r?.scope||"–"} · ${r?.peers.length||0}곳 · ${r?.trades||0}건${badge}</dd></dl>
     <p class="sources">같은 주택유형·면적형, 2km 이내, 준공 ±5년. 같은 동 3곳 이상이면 그 표본을, 부족하면 같은 구 3곳 이상을 씁니다.${adjacent?" 이 단지는 같은 구에서 3곳을 채우지 못해 반경 2km 인접 구·시 단지까지 함께 비교했습니다(참고용).":""}</p>
@@ -679,7 +691,7 @@ function currentEvidence(c){
   const hubs=ACCESS.hubs.map((name,i)=>`<dt>${esc(name)}</dt><dd>${a?.times?.[i]!=null?a.times[i]+"분":"경로 미확인"}</dd>`).join("");
   const schools=(a?.schools||[]).map(([name,meters,cross,homeGate,schoolGate,steps,slope])=>
     `<p><b>${esc(name)}</b> · ${meters==null?"경로 미확인":fmt(meters)+"m · 약 "+Math.ceil(meters/72)+"분"}<br>${meters==null?"":(homeGate?"단지 출입구":"단지 대표점")+" → "+(schoolGate?"교문":"학교 대표점")+" · 지도에 표시된 주요도로 횡단 지점 "+cross+"개"+(steps?" · 계단 구간 있음":"")+(slope!=null?" · 경사 태그 최대 "+fmt(slope,1)+"%":" · 경사 자료 없음")}</p>`).join("");
-  return `<h3>면적형별 가격 비교</h3>${comparisonPanel(c,59)}${comparisonPanel(c,84)}
+  return `<h3>면적형별 가격 비교</h3>${ACTIVE_BANDS.map(b=>comparisonPanel(c,b.key)).join("")}
     <h3>입지 · 상품성 · 환금성</h3><dl class="kv"><dt>입지</dt><dd>${s.x==null?"자료 부족":fmt(s.x,1)+" / 100"}</dd>
     <dt>상품성</dt><dd>${fmt(s.product,1)} / 100</dd><dt>환금성 지표</dt><dd>${fmt(s.demand,1)} / 100</dd></dl>
     <details><summary>입지점수 구성</summary><dl class="kv">${components}</dl></details>
@@ -778,8 +790,7 @@ function showDetail(code){
       <dt>도보</dt><dd>${c.wd||"–"}</dd>
       <dt>전세가율</dt><dd>${c.jr==null?"–":(c.jr*100).toFixed(1)+"%"}</dd>
       <dt>최근 3개월</dt><dd>${fmt(c.nc)}건</dd>
-      <dt>59㎡ 중위</dt><dd>${c.n59?fmtEok(c.p59)+` (${c.n59}건)`:"거래 없음"}</dd>
-      <dt>84㎡ 중위</dt><dd>${c.n84?fmtEok(c.p84)+` (${c.n84}건)`:"거래 없음"}</dd>
+      ${ACTIVE_BANDS.map(b=>`<dt>${b.label} 중위</dt><dd>${c["n"+b.key]?fmtEok(c["p"+b.key])+` (${c["n"+b.key]}건)`:"거래 없음"}</dd>`).join("")}
     </dl>
     <div style="margin-top:6px">
       ${currentEvidence(c)}

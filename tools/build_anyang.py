@@ -11,6 +11,10 @@
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from area_bands import load_bands
+load_bands()   # 면적 구간 겹침 검사
 
 
 def sub(html, old, new, count=1):
@@ -57,18 +61,19 @@ SECTIONS = """
 
 CMP_JS = r"""// 가격 비교군 두 가지: kapt=기존 단지(+인접 시·구)만 비교군으로 써서 기존 단지 값이 수도권 대시보드와 같음,
 // all=신규 단지까지 비교군에 넣음. 신규 단지 자신의 비교값은 두 경우 모두 계산한다(kapt는 신규 단지 1곳 + 기존 단지로 계산).
-const CMP_ALL = {r59:peerComparisons(DATA.complexes,59), r84:peerComparisons(DATA.complexes,84)};
+const CMP_ALL = comparisons;
 const CMP_KAPT = (()=>{
   const base = DATA.complexes.filter(c=>c.src!=="rtms");
-  const r = {r59:peerComparisons(base,59), r84:peerComparisons(base,84)};
+  const r = Object.fromEntries(ACTIVE_BANDS.map(b=>["r"+b.key, peerComparisons(bandHomes(base,b), b.key)]));
   for (const c of DATA.complexes) {
     if (c.src!=="rtms" || !Number.isFinite(c.lat)) continue;
     const near = base.filter(p=>Number.isFinite(p.lat) && distanceMeters(c,p) <= 2100);
-    for (const a of [59,84]) { const v = peerComparisons([c, ...near], a).get(c.c); if (v) r["r"+a].set(c.c, v); }
+    for (const b of ACTIVE_BANDS) { if (!bandInRegion(b,c)) continue;
+      const v = peerComparisons(bandHomes([c, ...near],b), b.key).get(c.c); if (v) r["r"+b.key].set(c.c, v); }
   }
   return r;
 })();
-let comparisons = CMP_KAPT;"""
+comparisons = CMP_KAPT;"""
 
 ANY_JS = r"""
 /* ---------- 안양 전체 보기 전용 ---------- */
@@ -92,8 +97,10 @@ function renderTable(){
   const cols = [
     ["src","구분",c=>SRC_LABEL[srcOf(c)]],["g","구",c=>c.g],["d","동",c=>c.d],["n","단지명",c=>c.n],
     ["y","준공",c=>c.y==null?null:Math.round(c.y)],["h","세대수",c=>c.h],["x","입지",c=>scores.get(c.c)?.x],
-    ["p59","59㎡ 중위(억)",c=>c.p59],["g59","59 비교",c=>gapOf(c,59)],["p84","84㎡ 중위(억)",c=>c.p84],["g84","84 비교",c=>gapOf(c,84)],
-    ["cand","후보",c=>(isCand(c,59)?2:0)+(isCand(c,84)?1:0)]];
+    ...ACTIVE_BANDS.flatMap(b=>[["p"+b.key,b.label+" 중위(억)",c=>c["p"+b.key]],["g"+b.key,b.key+" 비교",c=>gapOf(c,b.key)]]),
+    ["cand","후보",c=>ACTIVE_BANDS.reduce((s,b,i)=>s+(isCand(c,b.key)?2**(ACTIVE_BANDS.length-1-i):0),0)]];
+  const isP = k => ACTIVE_BANDS.some(b=>k==="p"+b.key), isG = k => ACTIVE_BANDS.some(b=>k==="g"+b.key);
+  const anyCand = c => ACTIVE_BANDS.some(b=>isCand(c,b.key));
   const get = Object.fromEntries(cols.map(([k,,f])=>[k,f]));
   const f = get[tblSort.k];
   const rows = list.slice().sort((a,b)=>{
@@ -103,22 +110,21 @@ function renderTable(){
     const r = (typeof va==="string" ? va.localeCompare(vb,"ko") : va-vb)*tblSort.dir;
     return r || ((scores.get(b.c)?.x??-1)-(scores.get(a.c)?.x??-1));
   });
-  const nc59 = list.filter(c=>isCand(c,59)).length, nc84 = list.filter(c=>isCand(c,84)).length;
   document.getElementById("tblCaption").textContent =
-    `현재 필터 ${fmt(list.length)}곳 · 임장 후보 59㎡ ${nc59}곳 · 84㎡ ${nc84}곳(입지 60점 이상 · 비교군 대비 −10% 이하). 머리글을 누르면 정렬됩니다.`;
+    `현재 필터 ${fmt(list.length)}곳 · 임장 후보 ${ACTIVE_BANDS.map(b=>b.label+" "+list.filter(c=>isCand(c,b.key)).length+"곳").join(" · ")}(입지 60점 이상 · 비교군 대비 −10% 이하). 머리글을 누르면 정렬됩니다.`;
   const cell = (k,c)=>{
     const v=get[k](c);
     if (k==="src") return `<td>${srcBadge(c)}</td>`;
     if (k==="x") return `<td class="num">${v==null?"보류":v.toFixed(1)}</td>`;
-    if (k==="p59"||k==="p84") { const n=c["n"+k.slice(1)]||0; return `<td class="num">${v==null?"–":(v/10000).toFixed(2)+" · "+n+"건"}</td>`; }
-    if (k==="g59"||k==="g84") return `<td class="num">${v==null?"–":gapText(v)}</td>`;
+    if (isP(k)) { const n=c["n"+k.slice(1)]||0; return `<td class="num">${v==null?"–":(v/10000).toFixed(2)+" · "+n+"건"}</td>`; }
+    if (isG(k)) return `<td class="num">${v==null?"–":gapText(v)}</td>`;
     if (k==="h") return `<td class="num">${v==null?"미확인":fmt(v)}</td>`;
-    if (k==="cand") return `<td>${[isCand(c,59)?"59":"",isCand(c,84)?"84":""].filter(Boolean).join("·")}</td>`;
+    if (k==="cand") return `<td>${ACTIVE_BANDS.filter(b=>isCand(c,b.key)).map(b=>b.key).join("·")}</td>`;
     return `<td>${esc(v==null?"–":v)}</td>`;
   };
   document.getElementById("anyTable").innerHTML =
     `<thead><tr>${cols.map(([k,l])=>`<th data-k="${k}">${l}${tblSort.k===k?(tblSort.dir>0?" ▲":" ▼"):""}</th>`).join("")}</tr></thead><tbody>`+
-    rows.map(c=>`<tr data-code="${esc(c.c)}" class="${isCand(c,59)||isCand(c,84)?"cand":""}">${cols.map(([k])=>cell(k,c)).join("")}</tr>`).join("")+`</tbody>`;
+    rows.map(c=>`<tr data-code="${esc(c.c)}" class="${anyCand(c)?"cand":""}">${cols.map(([k])=>cell(k,c)).join("")}</tr>`).join("")+`</tbody>`;
 }
 document.getElementById("anyTable").addEventListener("click", e=>{
   const th = e.target.closest("th[data-k]");
@@ -170,14 +176,15 @@ def render():
     html = sub(html, '<script src="access.js"></script>\n<script src="terrain.js"></script>\n<script src="parks.js?v=20261207"></script>\n<script src="model.js"></script>',
                f'<script>\nconst ANY = {data};\nconst ACCESS = ANY.access, TERRAIN = ANY.terrain, PARKS = ANY.parks;\n</script>\n<script>\n{model}\n</script>')
     html = sub(html, "const DATA = /*__DATA__*/;", "const DATA = ANY;")
+    html = sub(html, "/*__BANDS__*/", (ROOT / "area_bands.json").read_text().strip())
     html = sub(html, 'const state = {view:"r59", preset:"metro", period:10, sido:"서울",',
                'const state = {src:"", hh:0, view:"r59", preset:"metro", period:10, sido:"",')
     html = sub(html, "for (const c of DATA.complexes) scores.set(c.c,assessment(c,accessFor(c)));",
                "for (const c of DATA.complexes){ if (c.peerOnly) continue; const s = assessment(c,accessFor(c));\n"
                "  if (c.src===\"rtms\"){ s.product = null; s.demand = null; }   // K-apt 항목(세대수·설비·전세가율)이 없어 미확인\n"
                "  scores.set(c.c,s); }")
-    html = sub(html, "const comparisons = {r59:peerComparisons(DATA.complexes,59),r84:peerComparisons(DATA.complexes,84)};",
-               CMP_JS)
+    line = 'const comparisons = Object.fromEntries(ACTIVE_BANDS.map(b => ["r"+b.key, peerComparisons(bandHomes(DATA.complexes,b), b.key)]));'
+    html = sub(html, line, "let" + line[5:] + "\n" + CMP_JS)
     html = sub(html, "  const gs = DATA.complexes.filter(c=>!state.sido || c.si===state.sido).map(c=>c.g);",
                "  const gs = DATA.complexes.filter(c=>!c.peerOnly && (!state.sido || c.si===state.sido)).map(c=>c.g);")
     html = sub(html, "  return DATA.complexes.filter(c=>{\n    if (state.sido && c.si !== state.sido) return false;",
@@ -189,8 +196,8 @@ def render():
                "  DATA.complexes.forEach(c=>!c.peerOnly && (c.ln||[]).forEach(l=>{ cnt[l] = (cnt[l]||0)+1; }));")
     html = sub(html, "    <div class=\"grp\">\n      <label>건축연도</label>", CONTROLS)
     html = sub(html, "\n  <div class=\"foot\" id=\"foot\"></div>", SECTIONS)
-    html = sub(html, "  return `<h3>면적형별 가격 비교</h3>${comparisonPanel(c,59)}",
-               "  return `${anyNote(c)}<h3>면적형별 가격 비교</h3>${comparisonPanel(c,59)}")
+    html = sub(html, "  return `<h3>면적형별 가격 비교</h3>${ACTIVE_BANDS",
+               "  return `${anyNote(c)}<h3>면적형별 가격 비교</h3>${ACTIVE_BANDS")
     html = sub(html, "  updateStats();\n  renderHiList();",
                "  updateStats();\n  renderHiList();\n  renderTable();\n  renderMap();")
     html = sub(html, "    `<span class=\"pill\">단지 <b>${fmt(list.length)}</b></span>`+",
@@ -204,7 +211,7 @@ def render():
     html = sub(html, """  `기준 ${DATA.generated} · 단지 ${fmt(DATA.complexes.length)}개 · ` +""",
                """  `기준 ${DATA.generated} · 안양 단지 ${fmt(DATA.complexes.filter(c=>!c.peerOnly).length)}개(기존 ${fmt(DATA.complexes.filter(c=>c.src==="kapt").length)} · 신규 ${fmt(DATA.complexes.filter(c=>c.src==="rtms").length)}) · ` +""")
     html = sub(html, "  출처 · 국토교통부 실거래가, K-apt, 카카오 로컬,",
-               "  안양 전체 보기 · 신규 단지는 국토교통부 RTMS 아파트 매매 상세자료(2024-01~2026-11) 거래 단지이며 위치는 지번 주소 좌표(카카오맵 주소 검색)입니다. 신규 단지의 84㎡형은 전용 75㎡ 이상 86㎡ 미만 거래, 59㎡형은 57㎡ 이상 61㎡ 미만 거래를 씁니다. 의원 위치는 건강보험심사평가원 전국 병의원 현황(2026.9.)입니다.<br>\n"
+               "  안양 전체 보기 · 신규 단지는 국토교통부 RTMS 아파트 매매 상세자료(2024-01~2026-11) 거래 단지이며 위치는 지번 주소 좌표(카카오맵 주소 검색)입니다. 면적형은 area_bands.json 한 곳에서 정합니다: 59㎡형 전용 57㎡ 이상 61㎡ 미만, 70㎡형 61㎡ 이상 75㎡ 미만(안양만), 84㎡형 75㎡ 이상 86㎡ 미만(신규 단지 기준, 기존 단지는 수도권 대시보드 값). 70㎡형은 2026-09에서 11 해제 제외 거래 중위가격이며 실거래 단지와 매칭되지 않은 기존 단지 14곳은 빈칸입니다. 의원 위치는 건강보험심사평가원 전국 병의원 현황(2026.9.)입니다.<br>\n"
                "  출처 · 국토교통부 실거래가, K-apt, 카카오 로컬,")
     (ROOT / "anyang.html").write_text(html)
 
